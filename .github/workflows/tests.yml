@@ -14,10 +14,13 @@ jobs:
         with:
           node-version: '22'
           cache: npm
+          cache-dependency-path: tests/e2e/package-lock.json
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m unittest discover -s tests -p 'test*.py'
       - run: npm ci
+        working-directory: tests/e2e
       - run: npx playwright install --with-deps chromium
+        working-directory: tests/e2e
       - name: Run hosted server and browser workflow
         run: |
           python -m uvicorn app:app --host 127.0.0.1 --port 8015 > /tmp/bi-server.log 2>&1 &
@@ -25,4 +28,4 @@ jobs:
             if curl --fail --silent http://127.0.0.1:8015/healthz; then break; fi
             sleep 1
           done
-          npm run test:e2e
+          cd tests/e2e && npm run test:e2e

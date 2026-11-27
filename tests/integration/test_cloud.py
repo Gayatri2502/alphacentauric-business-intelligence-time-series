@@ -8,7 +8,7 @@ from pathlib import Path
 import sys
 import unittest
 import zipfile
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
+ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'src'))
 from fastapi.testclient import TestClient
 from alphacentauric_bi.cloud import app
 

@@ -2,12 +2,12 @@ import sys,unittest, tempfile, zipfile
 from pathlib import Path
 import numpy as np
 import pandas as pd
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 from alphacentauric_bi import bi_plus as plus
 
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
-        self.frame=pd.read_csv(Path(__file__).resolve().parents[1]/'examples/market_sample.csv')
+        self.frame=pd.read_csv(Path(__file__).resolve().parents[2]/'examples/market_sample.csv')
         self.config=dict(date_column='date',value_column='market_size_usd_million',filters={'country':'Germany'},frequency='monthly',aggregation='mean',model='Naive',season=12,horizon=12,confidence=95,review_accepted=True,unit='USD million')
     def test_review_blocks_mixed_units(self):
         f=self.frame.copy();f['currency']=np.where(np.arange(len(f))<100,'USD','EUR')

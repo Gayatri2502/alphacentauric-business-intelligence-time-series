@@ -1,7 +1,7 @@
 """Generate a deterministic real-Kaggle evidence bundle for R/runtime checks."""
 from pathlib import Path
 import sys
-ROOT=Path(__file__).resolve().parents[1];sys.path.insert(0,str(ROOT/'src'))
+ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'src'))
 from alphacentauric_bi.bi_engine import load_table
 from alphacentauric_bi.bi_plus import analyze,export_report
 import hashlib

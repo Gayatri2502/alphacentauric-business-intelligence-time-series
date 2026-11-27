@@ -46,9 +46,10 @@ Run the Python tests:
 python -m unittest discover -s tests -p 'test*.py'
 ```
 
-Run browser tests after installing Node dependencies and Playwright Chromium:
+Run browser tests from `tests/e2e/` after installing Playwright Chromium:
 
 ```sh
+cd tests/e2e
 npm ci
 npx playwright install chromium
 npm run test:e2e
@@ -59,8 +60,11 @@ npm run test:e2e
 - `src/alphacentauric_bi/` — forecasting engine, local and hosted applications, and browser assets.
 - `api/` and `app.py` — hosted API entry point.
 - `run.py` — persistent local application entry point.
-- `tests/` — Python and browser workflow tests.
+- `tests/unit/` — forecasting, export, and hardening tests.
+- `tests/integration/` — hosted API and account tests.
+- `tests/e2e/` — browser workflow, Playwright config, and its Node dependencies.
 - `examples/` — example input data and configuration.
-- `tools/` — data import, backup, smoke-test, and release-verification utilities.
+- `tools/data/` — external data import and sample-data preparation utilities.
+- `tools/operations/` — backup, report smoke-test, and release-verification utilities.
 - `deploy/` and `compose.yaml` — Docker configuration.
 - `var/` — local runtime storage; generated reports and projects are not source files.

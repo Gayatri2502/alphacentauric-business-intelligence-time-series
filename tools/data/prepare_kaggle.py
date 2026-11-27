@@ -5,7 +5,7 @@ from pathlib import Path
 from urllib.request import urlopen
 import pandas as pd
 HANDLE='rohitsahoo/sales-forecasting'
-ROOT=Path(__file__).resolve().parents[1]
+ROOT=Path(__file__).resolve().parents[2]
 def prepare(archive=None,metadata=None):
     url='https://www.kaggle.com/api/v1/datasets/download/'+HANDLE
     raw=Path(archive).read_bytes() if archive else urlopen(url,timeout=45).read(8*1024*1024)

@@ -3,7 +3,7 @@
 import hashlib
 from pathlib import Path
 import sys
-root=Path(__file__).resolve().parents[1]
+root=Path(__file__).resolve().parents[2]
 manifest=root/'MANIFEST.sha256'
 if not manifest.is_file():raise SystemExit('MANIFEST.sha256 is missing.')
 failures=[];count=0

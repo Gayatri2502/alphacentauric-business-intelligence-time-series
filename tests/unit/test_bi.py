@@ -8,7 +8,7 @@ import unittest
 import zipfile
 import numpy as np
 import pandas as pd
-sys.path.insert(0,str(Path(__file__).resolve().parents[1]/'src'))
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
 from alphacentauric_bi.bi_engine import load_table,profile,prepare,analyze,export_report
 
 class ForecastTests(unittest.TestCase):
@@ -72,7 +72,7 @@ class ForecastTests(unittest.TestCase):
         p=profile(self.frame,'x.csv',[],None,'long')
         self.assertIn('country',p['filters']);self.assertIn('value',p['numeric']);self.assertIn('date',p['dates'])
     def test_all_eight_model_families(self):
-        sample=Path(__file__).resolve().parents[1]/'examples/market_sample.csv'
+        sample=Path(__file__).resolve().parents[2]/'examples/market_sample.csv'
         frame,_,_=load_table(sample.read_bytes(),sample.name)
         config=dict(self.config,value_column='market_size_usd_million',model='Compare all')
         result=analyze(frame,config,{'filename':'synthetic.csv'})
