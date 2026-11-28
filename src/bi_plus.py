@@ -56,8 +56,11 @@ def review(frame, config):
         if outliers:issues.append({'severity':'warning','title':'Potential outliers','detail':f'{outliers} values fall outside the 3×IQR fences. Growth and seasonal patterns can also produce these; values are retained.'})
     total_columns=[c for c in selected if selected[c].astype(str).str.fullmatch(r'(?i)(total|all|global|world)').any()]
     if total_columns and config.get('combine_segments'):issues.append({'severity':'warning','title':'Potential overlapping totals','detail':'Aggregate labels occur in '+', '.join(total_columns)+'. Do not sum totals together with their components.'})
+    suggestion = None
     try:
         series,quality=core.prepare(selected,config)
+        if not config.get('model'):
+            suggestion = model_suggestion(series, int(config.get('season', 12)))
         model = config.get('model')
         if model in MODELS + ['Compare all'] and not config.get('batch_column'):
             horizon = int(config.get('horizon', 12))
@@ -80,7 +83,34 @@ def review(frame, config):
     if reference and (not reference.get('publisher') or not reference.get('url')):
         issues.append({'severity':'warning','title':'Source provenance incomplete','detail':'Publisher and source URL are not both supplied. Uploaded figures are not independently verified.'})
     if reference.get('figure_type')=='forecast':issues.append({'severity':'warning','title':'Previously forecasted input','detail':'These figures are already forecasts. New projections compound the original assumptions and are not validation against observed market outcomes.'})
-    return {'selected_rows':len(selected),'exact_duplicates':duplicates,'repeated_time_labels':repeated,'issues':issues,'ready':not any(x['severity']=='block' for x in issues),'quality':quality,'source_evidence':reference}
+    return {'selected_rows':len(selected),'exact_duplicates':duplicates,'repeated_time_labels':repeated,'issues':issues,'ready':not any(x['severity']=='block' for x in issues),'quality':quality,'source_evidence':reference,'model_suggestion':suggestion}
+
+
+def model_suggestion(series, season):
+    """Compare simple starting models on the same recent chronological split."""
+    values = series.to_numpy(dtype=float)
+    values = values[:-max(1, min(36, len(values) // 10))]
+    holdout = max(3, min(12, len(values) // 5))
+    train, actual = values[:-holdout][-500:], values[-holdout:]
+    candidates = [('Naive', 'Baseline and simple models', np.repeat(train[-1], holdout))]
+    if 2 <= season <= len(train) // 2:
+        candidates.append(('Seasonal naive', 'Baseline and simple models',
+                           np.resize(train[-season:], holdout)))
+    for name, family in [('Holt', 'Smoothing and decomposition'), ('ARIMA', 'Autoregressive')]:
+        # Use a fixed, cheap autoregressive specification for this exploratory comparison.
+        spec = ((1, 1, 0), (0, 0, 0, 0)) if name == 'ARIMA' else None
+        try:
+            fitted, _ = fit(name, train, season, spec)
+            point, *_ = predict(name, fitted, holdout, 95, season, train)
+            if np.isfinite(point).all():
+                candidates.append((name, family, point))
+        except (ValueError, RuntimeError, ArithmeticError, np.linalg.LinAlgError):
+            continue
+    name, family, prediction = min(candidates, key=lambda item: float(np.mean(np.abs(actual - item[2]))))
+    mae = float(np.mean(np.abs(actual - prediction)))
+    return (f'Try {family} → {name}. It had the lowest mean absolute error '
+            f'({mae:.4g}) across {holdout} earlier validation periods in a quick screening of '
+            f'{len(candidates)} candidates. Use the full backtest to assess your choice.')
 
 
 def fit(name,y,season,spec=None,exog=None):
@@ -165,7 +195,7 @@ def analyze(frame,config,source):
     if not assessment['ready']:raise ValueError('; '.join(x['detail'] for x in assessment['issues'] if x['severity']=='block'))
     if not config.get('review_accepted'):raise ValueError('Review and acknowledge data-quality findings before forecasting.')
     config = {key: value for key, value in config.items()
-              if key not in {'window_start', 'upside_growth', 'downside_growth'}}
+              if key not in {'window_start', 'upside_growth', 'downside_growth', 'unit', 'source_reference'}}
     horizon=int(config.get('horizon',12));level=int(config.get('confidence',95));season=int(config.get('season',12));folds=int(config.get('validation_folds',3))
     if not 1<=horizon<=36 or level not in (80,90,95) or not 1<=season<=52 or not 3<=folds<=6:raise ValueError('Invalid horizon, interval, season or validation-window count.')
     series,quality=core.prepare(frame,config)
@@ -258,16 +288,16 @@ def analyze(frame,config,source):
     if 'synthetic' in source['filename'].lower():limits.append('Synthetic demonstration data, not measured market evidence.')
     if final_test['rmse']>=final_test['naive_rmse']:limits.append('The selected model did not beat the last-value baseline on the untouched final test.')
     explanation=[{'title':'What was reviewed','detail':f'{assessment["selected_rows"]} selected rows; {assessment["exact_duplicates"]} duplicate full records. Warnings explicitly acknowledged; no outliers silently removed.'},
-        {'title':'What was used','detail':f'{source["filename"]}, SHA-256 recorded; {config["date_column"]} → {config["value_column"]}; {config["aggregation"]} per {config["frequency"]}. Source register is user-supplied and unverified.'},
+        {'title':'What was used','detail':f'{source["filename"]}, SHA-256 recorded; {config["date_column"]} → {config["value_column"]}; {config["aggregation"]} per {config["frequency"]}.'},
         {'title':'What was fitted','detail':f'{winner}. Parameters: {json.dumps({k:v for k,v in info.items() if k!="coefficients"})}. ARIMA/SARIMA orders are chosen only on the earliest training window.'},
         {'title':'How it was validated','detail':f'{folds} expanding rolling windows, {block} periods each. A separate final test ({final_test["test_start"][:10]} to {final_test["test_end"][:10]}) has RMSE {final_test["rmse"]:.4g}; naive RMSE {final_test["naive_rmse"]:.4g}.'},
         {'title':'How intervals were checked','detail':f'{method} Calibration {"enabled" if calibrate else "disabled"}; pooled validation absolute-error radius {radius:.4g}. Final-test coverage: nominal {final_test["nominal_coverage"]:.1f}%, displayed {final_test["coverage"]:.1f}% over {block} observations.'}]
     report={'title':'Alphacentauric Business Intelligence','created_at':core.datetime.now(core.timezone.utc).isoformat(),'source':evidence_source,'configuration':config,'data_quality':quality,'quality_review':assessment,'model':winner,'model_parameters':info,'validation':selected,'final_test':final_test,'horizon_metrics':horizon_metrics,'calibration':{'enabled':calibrate,'radius':radius,'validation_points':len(errors),'method':'Pooled absolute validation errors; finite-sample quantile; widen-only; no independence guarantee'},'break_screen':break_scan(series),'leaderboard':ranks,'skipped_models':skipped,'summary':summary,'interval_method':method,'explanation':explanation,'limitations':limits,'diagnostics':{'interpretation':'Chronological error and coverage tests are prioritized. Descriptive break screening does not establish structural change.'},'versions':{'python':__import__('sys').version.split()[0],'pandas':pd.__version__,'numpy':np.__version__,'statsmodels':core.statsmodels.__version__,'scipy':core.scipy.__version__},'documentation':['https://www.statsmodels.org/stable/tsa.html']}
-    report['answer']=f'{winner} forecasts {config["value_column"]} at {endpoint:,.4g} {config.get("unit","")} by {dates[-1].strftime("%Y-%m-%d")}. Displayed {level}% nominal interval: {low[-1]:,.4g}–{high[-1]:,.4g}. Untouched final-test RMSE: {final_test["rmse"]:.4g}.'
+    report['answer']=f'{winner} forecasts {config["value_column"]} at {endpoint:,.4g} by {dates[-1].strftime("%Y-%m-%d")}. Displayed {level}% nominal interval: {low[-1]:,.4g}–{high[-1]:,.4g}. Untouched final-test RMSE: {final_test["rmse"]:.4g}.'
     report['analyst_notes']=str(config.get('analyst_notes',''))[:10000]
     history=pd.DataFrame({'period':series.index.strftime('%Y-%m-%d'),'observed':series.values})
     backtest=pd.DataFrame(cv+final_rows)
-    chart=core.chart_svg(series,point,low,high,dates,f'{winner} · {config["value_column"]}',config.get('unit','Units unspecified'))
+    chart=core.chart_svg(series,point,low,high,dates,f'{winner} · {config["value_column"]}','')
     for old,new in {'#f9fbfa':'#111d31','#17362d':'#d4e1f5','#d9e2df':'#2d3c53','#e1bd67':'#9c8df4','#1c634c':'#67ead2','#a36b1c':'#b9a4ff','Green: observed · Amber: forecast':'Cyan: observed · Violet: forecast'}.items():chart=chart.replace(old,new)
     return report,history,forecast,backtest,chart
 

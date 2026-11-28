@@ -25,12 +25,12 @@ To run with Docker, use `docker compose -f deploy/compose.yaml up --build`; Dock
 
 ## Use the application
 
-1. Load the sample or upload a CSV/XLS/XLSX file.
-2. Select the time and value fields, units, frequency, aggregation, and market filters.
-3. Choose a forecasting model and horizon.
+1. Upload a CSV/XLS/XLSX file with dates down a column and numeric observations.
+2. Select the time and value fields, frequency, aggregation, and market filters.
+3. Review the suggested model, then choose an algorithm family, model, and horizon.
 4. Review data quality, resolve blocking issues, and acknowledge the findings.
 5. Run the forecast and inspect validation results, uncertainty, and limitations.
-6. Download evidence or save work in the project library.
+6. Open Projects & reports to see generated reports and download available formats.
 
 The hosted upload limit is 3 MiB; local mode supports up to 10 MiB. Seasonal models require sufficient history. SARIMAX also needs a numeric historical driver and future driver values.
 
@@ -64,7 +64,7 @@ npm run test:e2e
 - `tests/unit/` — forecasting, export, and hardening tests.
 - `tests/integration/` — hosted API and account tests.
 - `tests/e2e/` — browser workflow, Playwright config, and its Node dependencies.
-- `examples/` — test fixture data; the application’s clickable sample is in `src/data/`.
+- `examples/` — test fixture data.
 - `tools/data/` — external data import and sample-data preparation utilities.
 - `tools/operations/` — backup, report smoke-test, and release-verification utilities.
 - `deploy/` — Dockerfile and Compose configuration.
@@ -79,5 +79,5 @@ npm run test:e2e
 - `deploy/Dockerfile` builds the container; `deploy/compose.yaml` runs it with persistent storage. Compose is optional if you run the Python app directly.
 - `.github/workflows/` runs tests and release checks; `MANIFEST.sha256` lets `tools/operations/verify_release.py` detect missing or modified release files.
 - `DATA-LICENSE.txt` carries the license for the bundled Kaggle-derived data. Keep it when redistributing that data.
-- `examples/market_sample.csv` is a test fixture, not the dashboard’s sample; automated tests use it.
+- `examples/market_sample.csv` is a test fixture used by automated tests.
 - `var/charts/`, `var/projects/`, and `var/reports/` are local runtime storage locations. Do not delete their contents to clean source code; they may contain user projects and reports.

@@ -136,7 +136,7 @@ def library_list():
     for path in (ROOT/'reports').glob('*/findings.json'):
         try:
             r=json.loads(path.read_text())
-            if 'final_test' in r:results.append({'id':path.parent.name,'model':r['model'],'created_at':r['created_at'],'filename':r['source']['filename'],'filters':r['configuration'].get('filters',{})})
+            if 'final_test' in r:results.append({'id':path.parent.name,'model':r['model'],'created_at':r['created_at'],'filename':r['source']['filename'],'filters':r['configuration'].get('filters',{}),'files':sorted(file.name for file in path.parent.iterdir() if file.is_file())})
         except Exception:pass
     for path in (ROOT/'reports').glob('*/batch.json'):
         try:
@@ -162,7 +162,7 @@ def run_batch(job_id,dataset,config):
             run_job(group_id,dataset,group_config);member=JOBS[group_id]
             if member['status']=='done':
                 report=member['report'];summary=report['summary'];test=report['final_test']
-                rows.append({'group':value,'job_id':group_id,'model':report['model'],'latest_observed':summary['latest_observed'],'forecast_endpoint':summary['forecast_endpoint'],'historical_cagr_percent':summary['historical_cagr_percent'],'forecast_cagr_percent':summary['forecast_cagr_percent'],'final_test_rmse':test['rmse'],'coverage_percent':test['coverage'],'unit':config.get('unit','')})
+                rows.append({'group':value,'job_id':group_id,'model':report['model'],'latest_observed':summary['latest_observed'],'forecast_endpoint':summary['forecast_endpoint'],'historical_cagr_percent':summary['historical_cagr_percent'],'forecast_cagr_percent':summary['forecast_cagr_percent'],'final_test_rmse':test['rmse'],'coverage_percent':test['coverage']})
             else:failures.append({'group':value,'error':member['error']})
         if not rows:raise ValueError('All groups failed: '+json.dumps(failures))
         pd.DataFrame(rows).to_csv(folder/'market_comparison.csv',index=False)
@@ -225,6 +225,8 @@ class Handler(BaseHTTPRequestHandler):
             file=ROOT/'charts'/filename
             if not file.is_file():return self.reply({'error':'Unknown chart'},404)
             return self.reply(file.read_bytes(),kind='image/svg+xml',download='chart-'+filename[:8]+'.svg')
+        if path=='/reports':return self.reply((APP_DIR/'static'/'reports.html').read_bytes(),kind='text/html; charset=utf-8')
+        if path=='/reports.js':return self.reply((APP_DIR/'static'/'reports.js').read_bytes(),kind='application/javascript; charset=utf-8')
         if path=='/charts.js':return self.reply((APP_DIR/'static'/'charts.js').read_bytes(),kind='application/javascript; charset=utf-8')
         if path=='/workspace.js':return self.reply((APP_DIR/'static'/'workspace.js').read_bytes(),kind='application/javascript; charset=utf-8')
         if path=='/api/config':return self.reply({'paid':False,'models':MODELS+['Compare all'],'name':'Alphacentauric Business Intelligence'})

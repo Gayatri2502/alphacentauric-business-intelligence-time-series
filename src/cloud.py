@@ -50,11 +50,13 @@ def decode(body):
     if len(frame.columns)>250:raise ValueError('Use at most 250 columns.')
     return frame,{'filename':name,'sha256':hashlib.sha256(data).hexdigest(),'sheet':sheet,'orientation':orientation},sheets
 
-def checked_config(frame,body):
+def checked_config(frame,body,review_only=False):
     config=body.get('config')
     if not isinstance(config,dict):raise ValueError('Select analysis settings.')
     config=dict(config)
     if len(json.dumps(config))>50000:raise ValueError('Analysis settings are too large.')
+    if review_only and not config.get('model'):
+        return config
     if config.get('model') not in MODELS+['Compare all']:raise ValueError('Select a forecasting model.')
     series,_=prepare(frame,dict(config,combine_segments=True) if config.get('batch_column') else config)
     if len(series)>2000:raise ValueError('Hosted forecasting supports up to 2,000 aggregated periods. Choose monthly/quarterly aggregation or reduce the file.')
@@ -72,7 +74,7 @@ def package(result,folder):
 def execute(action,body):
     frame,source,sheets=decode(body)
     if action=='inspect':return {'id':uuid.uuid4().hex,**profile(frame,source['filename'],sheets,source['sheet'],source['orientation'])}
-    config=checked_config(frame,body)
+    config=checked_config(frame,body,review_only=action=='review')
     config.update(sheet=source['sheet'],orientation=source['orientation'])
     if action=='review':return review(frame,dict(config,combine_segments=True) if config.get('batch_column') else config)
     if action not in ('analyze','revise'):raise ValueError('Unknown action')
@@ -92,7 +94,7 @@ def execute(action,body):
                 report['configuration']['analyst_notes']=notes
                 history=pd.DataFrame(charts['history']);pred=pd.DataFrame(forecast);backtest=pd.DataFrame(charts['backtest'])
                 observed=pd.Series(history['observed'].to_numpy(),index=pd.to_datetime(history['period']))
-                chart=chart_svg(observed,pred['forecast'].to_numpy(),pred['lower'].to_numpy(),pred['upper'].to_numpy(),pd.DatetimeIndex(pd.to_datetime(pred['period'])),report['model']+' · '+report['configuration']['value_column'],report['configuration'].get('unit',''))
+                chart=chart_svg(observed,pred['forecast'].to_numpy(),pred['lower'].to_numpy(),pred['upper'].to_numpy(),pd.DatetimeIndex(pd.to_datetime(pred['period'])),report['model']+' · '+report['configuration']['value_column'],'')
                 result=(report,history,pred,backtest,chart)
             else:result=analyze(frame,config,source)
             job=package(result,root/'report')
@@ -109,7 +111,7 @@ def execute(action,body):
                     c=dict(config,filters={**config.get('filters',{}),column:value},batch_column='')
                     member=package(analyze(frame,c,source),root/str(i));members[member['id']]=member
                     r=member['report'];s=r['summary'];t=r['final_test']
-                    rows.append({'group':value,'job_id':member['id'],'model':r['model'],'latest_observed':s['latest_observed'],'forecast_endpoint':s['forecast_endpoint'],'historical_cagr_percent':s['historical_cagr_percent'],'forecast_cagr_percent':s['forecast_cagr_percent'],'final_test_rmse':t['rmse'],'coverage_percent':t['coverage'],'unit':c.get('unit','')})
+                    rows.append({'group':value,'job_id':member['id'],'model':r['model'],'latest_observed':s['latest_observed'],'forecast_endpoint':s['forecast_endpoint'],'historical_cagr_percent':s['historical_cagr_percent'],'forecast_cagr_percent':s['forecast_cagr_percent'],'final_test_rmse':t['rmse'],'coverage_percent':t['coverage']})
                 except (ValueError,TypeError,KeyError) as exc:failures.append({'group':value,'error':str(exc)})
             if not rows:raise ValueError('No segment could be forecasted. '+json.dumps(failures))
             batch={'column':column,'rows':rows,'failures':failures,'created_at':pd.Timestamp.now(tz='UTC').isoformat(),'filename':source['filename'],'note':'Independent forecasts. Verify common units and avoid overlapping totals.'}
@@ -132,6 +134,11 @@ def home():
     page=(APP/'static/bi.html').read_text().replace('<script>','<script src="/cloud.js"></script><script>',1)
     return Response(page,media_type='text/html')
 
+@app.get('/reports')
+def reports_page():
+    page=(APP/'static/reports.html').read_text().replace('<script src="/reports.js"', '<script src="/cloud.js"></script><script src="/reports.js"')
+    return Response(page,media_type='text/html')
+
 @app.get('/api/config')
 def configuration():return {'paid':False,'models':MODELS+['Compare all'],'name':'Alphacentauric Business Intelligence','mode':'cloud','max_upload_bytes':MAX_FILE}
 
@@ -140,7 +147,7 @@ def kaggle():return json.loads((APP/'data/kaggle_retail_source.json').read_text(
 
 @app.get('/{filename}')
 def static(filename:str):
-    if filename in ('workspace.js','charts.js','cloud.js'):return Response((APP/'static'/filename).read_bytes(),media_type='application/javascript')
+    if filename in ('workspace.js','charts.js','cloud.js','reports.js'):return Response((APP/'static'/filename).read_bytes(),media_type='application/javascript')
     if filename in ('sample.csv','kaggle.csv'):
         path=APP/'data'/('market_sample.csv' if filename=='sample.csv' else 'kaggle_retail_monthly.csv')
         return Response(path.read_bytes(),media_type='text/csv')

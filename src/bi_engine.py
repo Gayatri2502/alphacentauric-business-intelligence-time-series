@@ -272,8 +272,6 @@ def chart_svg(series, forecast, lower, upper, future, title, unit):
 
 
 def analyze(frame, config, source):
-    if len(str(config.get('unit',''))) > 120 or len(str(config.get('source_reference',''))) > 500:
-        raise ValueError('Keep units under 120 characters and the source citation under 500.')
     model = config.get('model')
     if model not in MODELS+['Compare all']:
         raise ValueError('Choose ARIMA, SARIMA or another model before analysis.')
@@ -379,19 +377,19 @@ def analyze(frame, config, source):
     if diagnostics.get('ljung_box_p_value',1) is not None and diagnostics.get('ljung_box_p_value',1)<.05: cautions.append('Residual autocorrelation test indicates unexplained temporal structure (p < 0.05).')
     if np.any(lower<0): cautions.append('Some prediction bounds are negative. They are displayed without clipping; consider a positive-scale model for nonnegative market sizes.')
     if 'synthetic' in source['filename'].lower(): cautions.append('This report uses a synthetic demonstration dataset, not measured market evidence.')
-    explanation=[{'title':'What was used','detail':f'{source["filename"]}; time = {config["date_column"]}; value = {config["value_column"]}; {quality["aggregation"]} per {quality["frequency"]} period. Units: {config.get("unit","not specified")}. Uploaded source SHA-256 is recorded. User-provided citation (not verified): {config.get("source_reference") or "not supplied"}.'},
+    explanation=[{'title':'What was used','detail':f'{source["filename"]}; time = {config["date_column"]}; value = {config["value_column"]}; {quality["aggregation"]} per {quality["frequency"]} period. Uploaded source SHA-256 is recorded.'},
                  {'title':'What was prepared','detail':f'{quality["selected_rows"]} selected rows became {n} chronological observations. {quality["duplicate_timestamps"]} repeated timestamps aggregated; {quality["missing_periods_filled"]} missing periods carried forward. Filters: {json.dumps(quality["filters"])}.'},
                  {'title':'What was fitted','detail':f'{winner}: {json.dumps({k:v for k,v in info.items() if k != "coefficients"})}. ARIMA/SARIMA candidate orders selected by AIC on the first training window; that order remains fixed throughout validation and final fitting. Fitted coefficients and their standard errors are in findings.json.'},
                  {'title':'How it was tested','detail':f'Three expanding training windows, each followed by {holdout} unseen periods. RMSE = {selected["rmse"]:.4g}, MAE = {selected["mae"]:.4g}, sMAPE = {selected["smape"]:.2f}%. Baseline is last observed value. No random train/test split.'},
                  {'title':'What confidence means','detail':f'{interval_method} Historical coverage = {selected["coverage"]:.1f}% over {selected["test_points"]} test points; nominal level = {level}%.'}]
-    answer=f'{winner} forecasts {config["value_column"]} at {final:,.4g} {config.get("unit","")} by {future[-1].strftime("%Y-%m-%d")}, with a {level}% nominal prediction interval of {lower[-1]:,.4g} to {upper[-1]:,.4g}. Validation RMSE is {selected["rmse"]:,.4g}.'
+    answer=f'{winner} forecasts {config["value_column"]} at {final:,.4g} by {future[-1].strftime("%Y-%m-%d")}, with a {level}% nominal prediction interval of {lower[-1]:,.4g} to {upper[-1]:,.4g}. Validation RMSE is {selected["rmse"]:,.4g}.'
     report={'title':'Alphacentauric Business Intelligence','created_at':datetime.now(timezone.utc).isoformat(),'answer':answer,'source':source,'configuration':config,'data_quality':quality,
             'model':winner,'model_parameters':info,'validation':selected,'leaderboard':leaderboard,'skipped_models':skipped,'diagnostics':diagnostics,
             'summary':{'latest_observed':last_value,'forecast_endpoint':final,'historical_cagr_percent':hist_cagr,'forecast_cagr_percent':projected_cagr,'endpoint_change_percent':growth,'rmse_improvement_vs_naive_percent':skill},
             'interval_method':interval_method,'explanation':explanation,'limitations':cautions,
             'versions':{'python':__import__('sys').version.split()[0],'pandas':pd.__version__,'numpy':np.__version__,'statsmodels':statsmodels.__version__,'scipy':scipy.__version__},
             'documentation':['https://www.statsmodels.org/stable/tsa.html','https://www.statsmodels.org/stable/examples/notebooks/generated/theta-model.html']}
-    chart=chart_svg(series,point,lower,upper,future,f'{winner} · {config["value_column"]}',config.get('unit','Units not specified'))
+    chart=chart_svg(series,point,lower,upper,future,f'{winner} · {config["value_column"]}','')
     return report,historical,forecast,pd.DataFrame(evidences[winner]),chart
 
 
