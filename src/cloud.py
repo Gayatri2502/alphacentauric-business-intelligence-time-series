@@ -129,7 +129,7 @@ def health():return {'status':'ok','mode':'stateless-browser-library','paid_ai':
 
 @app.get('/')
 def home():
-    page=(APP/'static/bi.html').read_text().replace('Up to 10 MiB','Up to 3 MiB in hosted mode').replace('Local models · zero API tokens','Statistical models · zero AI tokens').replace('<script>','<script src="/cloud.js"></script><script>',1)
+    page=(APP/'static/bi.html').read_text().replace('<script>','<script src="/cloud.js"></script><script>',1)
     return Response(page,media_type='text/html')
 
 @app.get('/api/config')

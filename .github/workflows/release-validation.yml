@@ -27,7 +27,7 @@ jobs:
           Rscript -e 'rmarkdown::render("report.Rmd", output_file="knitted-report.html", quiet=TRUE); stopifnot(file.exists("knitted-report.html"))'
       - name: Verify Compose and run container
         run: |
-          docker compose config --quiet
+          docker compose -f deploy/compose.yaml config --quiet
           docker build -f deploy/Dockerfile -t alphacentauric-bi:ci .
           docker run -d --name bi-ci -p 8016:8000 alphacentauric-bi:ci
           for attempt in $(seq 1 45); do

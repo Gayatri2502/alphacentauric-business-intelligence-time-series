@@ -13,7 +13,7 @@ Python 3.12 is required. No API keys are needed.
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements-dev.txt
+python -m pip install -r requirements/dev.txt
 python -m uvicorn app:app --host 127.0.0.1 --port 8015
 ```
 
@@ -21,7 +21,7 @@ Open [http://127.0.0.1:8015](http://127.0.0.1:8015). On Windows, create the envi
 
 The persistent local dashboard is also available with `python run.py` at [http://127.0.0.1:8000](http://127.0.0.1:8000). It stores local projects and reports under `var/`.
 
-To run with Docker, use `docker compose up --build`; Docker must be running.
+To run with Docker, use `docker compose -f deploy/compose.yaml up --build`; Docker must be running.
 
 ## Use the application
 
@@ -40,9 +40,10 @@ The included retail sample derives from the [Superstore Sales Dataset](https://w
 
 ## Development
 
-Run the Python tests:
+Install development dependencies and run the Python tests:
 
 ```sh
+python -m pip install -r requirements/dev.txt
 python -m unittest discover -s tests -p 'test*.py'
 ```
 
@@ -57,14 +58,26 @@ npm run test:e2e
 
 ## Repository layout
 
-- `src/alphacentauric_bi/` — forecasting engine, local and hosted applications, and browser assets.
+- `src/` — Python package, forecasting engine, applications, browser assets, and bundled sample data.
 - `api/` and `app.py` — hosted API entry point.
 - `run.py` — persistent local application entry point.
 - `tests/unit/` — forecasting, export, and hardening tests.
 - `tests/integration/` — hosted API and account tests.
 - `tests/e2e/` — browser workflow, Playwright config, and its Node dependencies.
-- `examples/` — example input data and configuration.
+- `examples/` — test fixture data; the application’s clickable sample is in `src/data/`.
 - `tools/data/` — external data import and sample-data preparation utilities.
 - `tools/operations/` — backup, report smoke-test, and release-verification utilities.
-- `deploy/` and `compose.yaml` — Docker configuration.
+- `deploy/` — Dockerfile and Compose configuration.
+- `requirements/` and `requirements.txt` — grouped development/runtime pins; the root requirements file remains the Vercel/Docker dependency entry point.
 - `var/` — local runtime storage; generated reports and projects are not source files.
+
+### Why the root files remain
+
+- `pyproject.toml` defines the Python project, supported Python version, dependencies, package data, and the `alphacentauric-bi` command.
+- `requirements.txt` is the runtime dependency entry point detected by deployment/container tooling. Development-only pins and the lock constraints live in `requirements/`.
+- `app.py`, `api/index.py`, and `vercel.json` are the hosted platform’s root entry point, API route, and deployment configuration. Vercel expects these paths unless its project root and routing are reconfigured.
+- `deploy/Dockerfile` builds the container; `deploy/compose.yaml` runs it with persistent storage. Compose is optional if you run the Python app directly.
+- `.github/workflows/` runs tests and release checks; `MANIFEST.sha256` lets `tools/operations/verify_release.py` detect missing or modified release files.
+- `DATA-LICENSE.txt` carries the license for the bundled Kaggle-derived data. Keep it when redistributing that data.
+- `examples/market_sample.csv` is a test fixture, not the dashboard’s sample; automated tests use it.
+- `var/charts/`, `var/projects/`, and `var/reports/` are local runtime storage locations. Do not delete their contents to clean source code; they may contain user projects and reports.

@@ -4,10 +4,10 @@ import tempfile
 import time
 import unittest
 from unittest.mock import patch
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
-from alphacentauric_bi.security import Accounts
-from alphacentauric_bi import app as local
-from alphacentauric_bi.asgi import app as asgi
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from src.security import Accounts
+from src import app as local
+from src.asgi import app as asgi
 from fastapi.testclient import TestClient
 
 class AccountTests(unittest.TestCase):

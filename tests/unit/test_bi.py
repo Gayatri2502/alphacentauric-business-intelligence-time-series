@@ -8,8 +8,8 @@ import unittest
 import zipfile
 import numpy as np
 import pandas as pd
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
-from alphacentauric_bi.bi_engine import load_table,profile,prepare,analyze,export_report
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from src.bi_engine import load_table,profile,prepare,analyze,export_report
 
 class ForecastTests(unittest.TestCase):
     def setUp(self):
@@ -80,7 +80,7 @@ class ForecastTests(unittest.TestCase):
         self.assertEqual(result[0]['skipped_models'],[])
     def test_order_search_never_uses_held_out_periods(self):
         from unittest.mock import patch
-        from alphacentauric_bi import bi_engine
+        from src import bi_engine
         original=bi_engine.choose_order
         lengths=[]
         def wrapped(name,training,season):

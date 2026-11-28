@@ -2,8 +2,8 @@ import sys,unittest, tempfile, zipfile
 from pathlib import Path
 import numpy as np
 import pandas as pd
-sys.path.insert(0,str(Path(__file__).resolve().parents[2]/'src'))
-from alphacentauric_bi import bi_plus as plus
+sys.path.insert(0,str(Path(__file__).resolve().parents[2]))
+from src import bi_plus as plus
 
 class EvidenceTests(unittest.TestCase):
     def setUp(self):
@@ -36,7 +36,7 @@ class EvidenceTests(unittest.TestCase):
                 self.assertIn('bi_plus.py',z.namelist());self.assertIn('report.Rmd',z.namelist());self.assertIn('verification.R',z.namelist());self.assertIn('r_exports.py',z.namelist());self.assertIsNone(z.testzip())
     def test_r_export_embeds_data_as_a_quoted_string(self):
         import json
-        from alphacentauric_bi.r_exports import export_r
+        from src.r_exports import export_r
         result=plus.analyze(self.frame,self.config,{'filename':'sample.csv','sha256':'test'})
         result[0]['analyst_notes']='Unicode: café.\n```\nstop("injected")\n```'
         with tempfile.TemporaryDirectory() as d:

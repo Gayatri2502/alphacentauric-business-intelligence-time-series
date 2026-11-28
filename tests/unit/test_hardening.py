@@ -7,8 +7,8 @@ import tempfile
 import unittest
 import zipfile
 ROOT=Path(__file__).resolve().parents[2]
-sys.path.insert(0,str(ROOT/'src'))
-from alphacentauric_bi import app
+sys.path.insert(0,str(ROOT))
+from src import app
 spec=importlib.util.spec_from_file_location('backup',ROOT/'tools/operations/backup.py')
 ops=importlib.util.module_from_spec(spec);spec.loader.exec_module(ops)
 

@@ -11,13 +11,14 @@ requires-python = ">=3.12,<3.13"
 dependencies = ["pandas==3.0.6", "numpy==2.5.3", "scipy==1.18.1", "statsmodels==0.15.0", "openpyxl==3.1.5", "xlrd==2.0.2", "reportlab==5.0.1", "fastapi==0.161.0", "uvicorn==0.54.0"]
 
 [project.scripts]
-alphacentauric-bi = "alphacentauric_bi.app:main"
+alphacentauric-bi = "src.app:main"
 
 [tool.setuptools.packages.find]
-where = ["src"]
+where = ["."]
+include = ["src", "src.*"]
 
 [tool.setuptools.package-data]
-alphacentauric_bi = ["static/*", "data/*"]
+src = ["static/*", "data/*"]
 
 [tool.vercel]
 entrypoint = "app:app"

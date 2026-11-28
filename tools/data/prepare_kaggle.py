@@ -18,7 +18,7 @@ def prepare(archive=None,metadata=None):
     result=frame.groupby(['period','Region','Category'],as_index=False,dropna=False).agg(sales=('Sales','sum'),order_lines=('Sales','size'))
     result=result.rename(columns={'period':'date','Region':'region','Category':'category'})
     result['country']='United States'
-    folder=ROOT/'src/alphacentauric_bi/data';destination=folder/'kaggle_retail_monthly.csv';result.to_csv(destination,index=False,float_format='%.6f')
+    folder=ROOT/'src/data';destination=folder/'kaggle_retail_monthly.csv';result.to_csv(destination,index=False,float_format='%.6f')
     provenance={'handle':HANDLE,'title':meta['title'],'url':'https://www.kaggle.com/datasets/'+HANDLE,'download_url':url,'license':meta['licenseName'],'source_updated_at':meta.get('lastUpdated'),'retrieved_at':datetime.now(timezone.utc).isoformat(),'source_sha256':hashlib.sha256(source).hexdigest(),'prepared_sha256':hashlib.sha256(destination.read_bytes()).hexdigest(),'original_rows':len(frame),'prepared_rows':len(result),'first_period':result.date.min(),'last_period':result.date.max(),'transformations':['Parse Order Date explicitly as DD/MM/YYYY','Aggregate Sales by calendar month, region and category','Count order lines; do not claim they are distinct orders','Exclude customer names, IDs, addresses and product-level details'],'unit':'Sales in source currency units; source does not explicitly verify currency','caveat':'Historical educational retail records from Kaggle; not current country or sector market-size estimates. No independent verification of authenticity.'}
     (folder/'kaggle_retail_source.json').write_text(json.dumps(provenance,indent=2))
     return provenance

@@ -8,15 +8,15 @@ from pathlib import Path
 import sys
 import unittest
 import zipfile
-ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT/'src'))
+ROOT=Path(__file__).resolve().parents[2];sys.path.insert(0,str(ROOT))
 from fastapi.testclient import TestClient
-from alphacentauric_bi.cloud import app
+from src.cloud import app
 
 class HostedTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         cls.client=TestClient(app)
-        cls.raw=(ROOT/'src/alphacentauric_bi/data/kaggle_retail_monthly.csv').read_bytes()
+        cls.raw=(ROOT/'src/data/kaggle_retail_monthly.csv').read_bytes()
         cls.dataset={'filename':'kaggle_retail.csv','data':base64.b64encode(cls.raw).decode(),'orientation':'long'}
         cls.config=dict(date_column='date',value_column='sales',filters={'region':'West','category':'Technology'},frequency='monthly',aggregation='sum',missing_policy='reject',model='SARIMA',season=12,horizon=6,confidence=95,validation_folds=3,review_accepted=True,unit='source sales units',source_evidence={'publisher':'Kaggle · rohitsahoo','url':'https://www.kaggle.com/datasets/rohitsahoo/sales-forecasting','figure_type':'observed'})
     def post(self,action,**extra):return self.client.post('/api/cloud/'+action,json={'dataset':self.dataset,'config':self.config,**extra})
