@@ -24,7 +24,7 @@ from statsmodels.tsa.stattools import adfuller
 from statsmodels.stats.diagnostic import acorr_ljungbox
 
 MODELS = ['ARIMA', 'SARIMA', 'Holt-Winters', 'Holt', 'Theta', 'Naive', 'Seasonal naive', 'Drift']
-FREQUENCIES = {'monthly': 'MS', 'quarterly': 'QS', 'annual': 'YS', 'weekly': 'W-MON', 'daily': 'D'}
+FREQUENCIES = {'monthly': 'MS', 'quarterly': 'QS', 'annual': 'YS', 'fortnightly': '2W-MON', 'weekly': 'W-MON', 'daily': 'D'}
 SEASONS = {'monthly': 12, 'quarterly': 4, 'annual': 1, 'weekly': 52, 'daily': 7}
 
 
@@ -90,6 +90,10 @@ def profile(frame, filename, sheets, sheet, orientation):
             'sample': [[None if x is None else str(x) for x in row] for row in display.values.tolist()]}
 
 
+class MissingPeriods(ValueError):
+    pass
+
+
 def prepare(frame, config):
     date = config['date_column']; value = config['value_column']
     if date == value or date not in frame or value not in frame:
@@ -144,7 +148,9 @@ def prepare(frame, config):
         raise ValueError(f'{int(work.value.isna().sum())} selected values are missing. Resolve source values before forecasting.')
     series = work.set_index('date')['value'].resample(FREQUENCIES[frequency])
     series = series.sum(min_count=1) if aggregation == 'sum' else getattr(series, aggregation)()
-    gaps = int(series.isna().sum())
+    missing_dates = series.index[series.isna()]
+    gaps = len(missing_dates)
+    examples = ', '.join(day.strftime('%Y-%m-%d') for day in missing_dates[:5])
     if len(series) > 2500:
         raise ValueError('Forecast at a coarser frequency; maximum 2,500 periods.')
     policy = config.get('missing_policy', 'reject')
@@ -152,7 +158,7 @@ def prepare(frame, config):
         raise ValueError('Unknown missing-period policy.')
     if gaps:
         if policy != 'ffill':
-            raise ValueError(f'{gaps} time periods are absent. Choose past-value carry-forward or fix the data. Missing periods are not assumed zero.')
+            raise MissingPeriods(f'Found {gaps} missing periods ({examples}). Add the missing observations or choose Carry forward if the previous value is a reasonable estimate.')
         series = series.ffill()
     if series.isna().any():
         raise ValueError('Cannot fill leading missing periods.')
@@ -163,7 +169,7 @@ def prepare(frame, config):
     if aggregation == 'sum' and any(word in value.lower() for word in ('cagr', 'rate', 'share', 'percent', '%', 'index')):
         raise ValueError('For rates, CAGR, shares or indices, choose mean or last; summing them is not meaningful.')
     quality = {'original_rows': original_rows, 'selected_rows': len(selected), 'observations': len(series),
-               'missing_periods_filled': gaps, 'duplicate_timestamps': int(work.date.duplicated().sum()),
+               'missing_periods_filled': gaps, 'missing_period_examples': examples, 'duplicate_timestamps': int(work.date.duplicated().sum()),
                'frequency': frequency, 'aggregation': aggregation, 'filters': filters, 'combined_dimensions': ambiguous,
                'missing_policy': policy, 'first_period': series.index[0].isoformat(), 'last_period': series.index[-1].isoformat()}
     return series.astype(float), quality

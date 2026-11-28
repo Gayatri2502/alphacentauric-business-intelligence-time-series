@@ -44,3 +44,20 @@ test('Upload, screen models, forecast, and download from the reports page',async
  await expect(page.locator('dl')).toContainText('SARIMA');
  expect(errors).toEqual([]);
 });
+
+test('Detect a missing month before offering a fill policy',async({page})=>{
+ await page.goto('/');
+ const rows=['date,value'];
+ for(let month=0;month<30;month++){
+    if(month===4)continue;
+    rows.push(new Date(Date.UTC(2022,month,1)).toISOString().slice(0,10)+','+(100+month));
+ }
+ await page.locator('#file').setInputFiles({name:'monthly-gap.csv',mimeType:'text/csv',buffer:Buffer.from(rows.join('\n'))});
+ await page.locator('#inspect').click();
+ await expect(page.locator('#gap-notice')).toContainText('2022-05-01');
+ await expect(page.locator('#missing')).toHaveValue('reject');
+ await page.locator('#missing').selectOption('ffill');
+ await expect(page.locator('#gap-notice')).toContainText('Carried forward 1');
+ await page.locator('#frequency').selectOption('fortnightly');
+ await expect(page.locator('#aggregation')).toHaveValue('last');
+});

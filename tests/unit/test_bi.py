@@ -17,7 +17,7 @@ class ForecastTests(unittest.TestCase):
         self.config={'date_column':'date','value_column':'value','frequency':'monthly','aggregation':'sum','model':'ARIMA','season':12,'horizon':6,'confidence':95,'unit':'USD million','filters':{'country':'Germany'}}
     def test_missing_period_not_zero(self):
         frame=self.frame.drop(index=10)
-        with self.assertRaisesRegex(ValueError,'absent'): prepare(frame,self.config)
+        with self.assertRaisesRegex(ValueError,'Found 1 missing'): prepare(frame,self.config)
         series,q=prepare(frame,dict(self.config,missing_policy='ffill'))
         self.assertEqual(series.iloc[10],series.iloc[9]);self.assertEqual(q['missing_periods_filled'],1)
     def test_source_missing_values_not_hidden(self):

@@ -40,7 +40,7 @@ function chart(host,spec,expanded=false){
 }
 
 function add(host,spec){if(!spec.rows.length)return;const div=document.createElement('div');host.appendChild(div);chart(div,spec);}
-async function graphics(job){const run=++generation,target=$('results');if(job.batch){const container=document.createElement('section');container.className='visual-grid';target.insertBefore(container,target.querySelector('.scroll'));add(container,{title:'Markets · observed vs forecast endpoint',type:'bar',rows:job.batch.rows.map(r=>({label:r.group,observed:r.latest_observed,forecast:r.forecast_endpoint})),series:[{name:'Latest observed',key:'observed'},{name:'Forecast endpoint',key:'forecast'}],note:'Independent forecasts. Compare only markets measured in compatible units.',unit:''});add(container,{title:'Market growth · projected CAGR',type:'bar',rows:job.batch.rows.filter(r=>r.forecast_cagr_percent!=null).map(r=>({label:r.group,cagr:r.forecast_cagr_percent})),series:[{name:'Projected CAGR',key:'cagr'}],unit:'%',note:'Derived from baseline forecast endpoints; not externally verified market estimates.'});return;}
+async function graphics(job){const run=++generation,target=$('results');
  const staticChart=target.querySelector('img.chart'),container=document.createElement('section');container.className='visual-grid';if(staticChart)staticChart.replaceWith(container);else target.prepend(container);
  container.textContent='Loading interactive chart evidence…';try{const d=await request('/api/jobs/'+job.id+'/charts');if(run!==generation||!container.isConnected)return;container.textContent='';const r=job.report;
  const history=d.history.map(x=>({label:x.period,observed:x.observed}));const f=job.forecast.map(x=>({...x,label:x.period}));
@@ -50,5 +50,5 @@ async function graphics(job){const run=++generation,target=$('results');if(job.b
  add(container,{title:'Error by forecast lead',rows:r.horizon_metrics.map(x=>({...x,label:'Lead '+x.lead})),series:[{name:'Rolling RMSE',key:'rmse'},{name:'Rolling MAE',key:'mae'}],unit:r.configuration.value_column,note:'Lead 1 means one period ahead of the training data, lead 2 means two periods ahead. Each point summarizes errors across historical trials at that distance.'});
  add(container,{title:'Final-test residuals',type:'bar',rows:final.map(x=>({label:x.period,error:x.actual-x.prediction})),series:[{name:'Actual minus predicted',key:'error'}],unit:r.configuration.value_column,note:'Positive values indicate underprediction; negative values indicate overprediction.'});
  }catch(e){container.textContent='Interactive charts unavailable: '+e.message;if(staticChart)container.appendChild(staticChart);}}
- const enhance=window.enhanceResult;window.enhanceResult=function(job){enhance(job);graphics(job);};const batch=window.renderBatch;window.renderBatch=function(job){batch(job);graphics(job);};
+ const enhance=window.enhanceResult;window.enhanceResult=function(job){enhance(job);graphics(job);};
 })();

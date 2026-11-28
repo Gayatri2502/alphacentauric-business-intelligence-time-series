@@ -75,8 +75,14 @@ def review(frame, config):
             else:
                 issues.append({'severity': 'info', 'title': '✓ Model input requirements met',
                                'detail': 'The selected data meets the initial training and validation checks.'})
+        if quality['missing_periods_filled']:
+            issues.append({'severity': 'warning', 'title': 'Missing periods',
+                           'detail': f"Carried forward {quality['missing_periods_filled']} missing periods ({quality['missing_period_examples']}). These values are estimates."})
         if len(series)>1:
             issues.append({'severity':'info','title':'Regular time series','detail':f'{len(series)} periods; {quality["missing_periods_filled"]} absent periods carried forward from past data.'})
+    except core.MissingPeriods as exc:
+        issues.append({'severity': 'block', 'title': 'Missing periods', 'detail': str(exc)})
+        quality = None
     except Exception as exc:
         issues.append({'severity':'block','title':'Series preparation','detail':str(exc)});quality=None
     reference=config.get('source_evidence',{})

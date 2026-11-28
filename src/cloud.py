@@ -55,7 +55,7 @@ def checked_config(frame,body,review_only=False):
     if not isinstance(config,dict):raise ValueError('Select analysis settings.')
     config=dict(config)
     if len(json.dumps(config))>50000:raise ValueError('Analysis settings are too large.')
-    if review_only and not config.get('model'):
+    if review_only:
         return config
     if config.get('model') not in MODELS+['Compare all']:raise ValueError('Select a forecasting model.')
     series,_=prepare(frame,dict(config,combine_segments=True) if config.get('batch_column') else config)
