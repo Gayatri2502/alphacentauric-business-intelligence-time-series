@@ -64,11 +64,6 @@ plot(period, history$observed, type="l", col="#167b6b", xlim=range(c(period,futu
 polygon(c(future,rev(future)), c(forecast$lower,rev(forecast$upper)), col=adjustcolor("#8b6bb1",alpha.f=.2), border=NA)
 lines(c(tail(period,1),future), c(tail(history$observed,1),forecast$forecast), col="#7653a2", lty=2, lwd=2)
 legend("topleft",c("Observed","Forecast","Displayed nominal interval"),col=c("#167b6b","#7653a2","#8b6bb1"),lty=c(1,2,1),bty="n")
-if (all(c("upside","downside") %in% names(forecast))) {
-  plot(future, forecast$forecast, type="l", ylim=range(forecast[,c("forecast","upside","downside")]), col="#167b6b", xlab="Period", ylab=report$configuration$unit, main="Scenario assumptions")
-  lines(future,forecast$upside,col="#7653a2",lty=2);lines(future,forecast$downside,col="#b67923",lty=3)
-  legend("topleft",c("Baseline","Upside assumption","Downside assumption"),col=c("#167b6b","#7653a2","#b67923"),lty=c(1,2,3),bty="n")
-}
 leaderboard <- report$leaderboard
 par(mar=c(9,4,3,1))
 barplot(leaderboard$rmse,names.arg=leaderboard$model,las=2,col="#7653a2",ylab="Rolling RMSE",main="Candidate model errors")
@@ -129,8 +124,7 @@ R Markdown source to add your own diagnostics or model experiments.
 
 # Graphical evidence
 
-Shaded ranges are nominal prediction intervals. Scenario adjustments are planning
-assumptions, not probabilities. Model-selection errors can be optimistic; the
+Shaded ranges are nominal prediction intervals. Model-selection errors can be optimistic; the
 final-test outcomes were reserved before the production refit.
 
 ```{r charts}

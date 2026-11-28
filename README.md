@@ -1,6 +1,6 @@
 # Alphacentauric Business Intelligence
 
-Time-series forecasting with market-data review, backtesting, scenarios, interactive charts, and evidence exports.
+Time-series forecasting with market-data review, backtesting, interactive charts, and evidence exports.
 
 **Hosted application:** https://alphacentauric-bi.vercel.app
 
@@ -29,7 +29,7 @@ To run with Docker, use `docker compose -f deploy/compose.yaml up --build`; Dock
 2. Select the time and value fields, units, frequency, aggregation, and market filters.
 3. Choose a forecasting model and horizon.
 4. Review data quality, resolve blocking issues, and acknowledge the findings.
-5. Run the forecast and inspect validation results, uncertainty, scenarios, and limitations.
+5. Run the forecast and inspect validation results, uncertainty, and limitations.
 6. Download evidence or save work in the project library.
 
 The hosted upload limit is 3 MiB; local mode supports up to 10 MiB. Seasonal models require sufficient history. SARIMAX also needs a numeric historical driver and future driver values.

@@ -21,7 +21,6 @@ class EvidenceTests(unittest.TestCase):
         self.assertTrue((b.train_end<b.period).all())
         self.assertEqual(len(cv),3*len(hold))
         self.assertGreaterEqual(r['final_test']['coverage'],r['final_test']['nominal_coverage'])
-        self.assertTrue((f.downside<f.forecast).all());self.assertTrue((f.forecast<f.upside).all())
         changed=self.frame.copy();changed.loc[(changed.country=='Germany') & (changed.date>=hold.period.min()[:10]),'market_size_usd_million']*=3
         r2=plus.analyze(changed,self.config,{'filename':'sample.csv'})[0]
         self.assertEqual(r['calibration']['radius'],r2['calibration']['radius'])
@@ -59,8 +58,9 @@ class EvidenceTests(unittest.TestCase):
         r,_,pred,_,_=plus.analyze(f,c,{'filename':'driver.csv'})
         self.assertEqual(r['model'],'SARIMAX');self.assertTrue(np.isfinite(pred.forecast).all())
         self.assertTrue(any('held-out driver' in s for s in r['limitations']))
-    def test_chosen_training_window(self):
+    def test_legacy_training_window_is_ignored(self):
         result=plus.analyze(self.frame,dict(self.config,window_start='2022-01-01'),{'filename':'sample.csv'})
-        self.assertEqual(len(result[1]),48)
+        baseline=plus.analyze(self.frame,self.config,{'filename':'sample.csv'})
+        self.assertEqual(len(result[1]),len(baseline[1]))
 
 if __name__=='__main__':unittest.main()

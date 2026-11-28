@@ -1,4 +1,4 @@
-"""Evidence, validation, scenarios and model extensions for the local BI app."""
+"""Evidence, validation and model extensions for the local BI app."""
 import hashlib
 import html
 import json
@@ -31,7 +31,17 @@ def review(frame, config):
     nums=pd.to_numeric(selected[value],errors='coerce');issues=[]
     missing=int(nums.isna().sum());infinite=int(np.isinf(nums.to_numpy(dtype=float)).sum())
     if missing or infinite:issues.append({'severity':'block','title':'Unusable measured values','detail':f'{missing} missing/non-numeric and {infinite} infinite values. Fix the file; the app will not silently discard them.'})
-    if selected.empty:issues.append({'severity':'block','title':'Empty segment','detail':'No records match the filters.'})
+    if selected.empty:
+        return {'selected_rows': 0, 'exact_duplicates': 0, 'repeated_time_labels': 0,
+                'issues': [{'severity': 'block', 'title': 'Empty segment',
+                            'detail': 'No rows match this combination of filters. Clear or change a filter and review again.'}],
+                'ready': False, 'quality': None, 'source_evidence': config.get('source_evidence', {})}
+    price_fields = {'open', 'high', 'low', 'close', 'adj close', 'price'}
+    if config.get('aggregation') == 'sum' and value.strip().lower() in price_fields:
+        columns = {str(column).strip().lower() for column in selected.columns}
+        if len(columns & {'open', 'high', 'low', 'close', 'price'}) >= 3:
+            issues.append({'severity': 'block', 'title': 'Price aggregation',
+                           'detail': 'Adding daily prices produces a sum of price quotes. Choose Last observation for the period-end price or Average for the average price.'})
     duplicates=int(selected.duplicated().sum())
     if duplicates:issues.append({'severity':'warning','title':'Duplicate full records','detail':f'{duplicates} exact duplicate rows. They may double count totals. Remove them in your source or confirm they are intentional.'})
     repeated=int(selected[date].duplicated().sum())
@@ -48,12 +58,26 @@ def review(frame, config):
     if total_columns and config.get('combine_segments'):issues.append({'severity':'warning','title':'Potential overlapping totals','detail':'Aggregate labels occur in '+', '.join(total_columns)+'. Do not sum totals together with their components.'})
     try:
         series,quality=core.prepare(selected,config)
+        model = config.get('model')
+        if model in MODELS + ['Compare all'] and not config.get('batch_column'):
+            horizon = int(config.get('horizon', 12))
+            season = int(config.get('season', 12))
+            folds = int(config.get('validation_folds', 3))
+            try:
+                validation_plan(len(series), model, horizon, season, folds)
+                if model == 'SARIMAX':
+                    driver_series(frame, config, series.index)
+            except ValueError as exc:
+                issues.append({'severity': 'block', 'title': 'Model requirements', 'detail': str(exc)})
+            else:
+                issues.append({'severity': 'info', 'title': '✓ Model input requirements met',
+                               'detail': 'The selected data meets the initial training and validation checks.'})
         if len(series)>1:
             issues.append({'severity':'info','title':'Regular time series','detail':f'{len(series)} periods; {quality["missing_periods_filled"]} absent periods carried forward from past data.'})
     except Exception as exc:
         issues.append({'severity':'block','title':'Series preparation','detail':str(exc)});quality=None
     reference=config.get('source_evidence',{})
-    if not reference.get('publisher') or not reference.get('url'):
+    if reference and (not reference.get('publisher') or not reference.get('url')):
         issues.append({'severity':'warning','title':'Source provenance incomplete','detail':'Publisher and source URL are not both supplied. Uploaded figures are not independently verified.'})
     if reference.get('figure_type')=='forecast':issues.append({'severity':'warning','title':'Previously forecasted input','detail':'These figures are already forecasts. New projections compound the original assumptions and are not validation against observed market outcomes.'})
     return {'selected_rows':len(selected),'exact_duplicates':duplicates,'repeated_time_labels':repeated,'issues':issues,'ready':not any(x['severity']=='block' for x in issues),'quality':quality,'source_evidence':reference}
@@ -121,26 +145,31 @@ def break_scan(series):
     return {'method':f'Descriptive adjacent {window}-period change-window screening; score ≥ 1.5. Not a statistical break test or causal evidence.', 'candidates':candidates[:3]}
 
 
-def analyze(frame,config,source):
-    model=config.get('model')
-    if model not in MODELS+['Compare all']:raise ValueError('Select a forecasting model.')
-    assessment=review(frame,config)
-    if not assessment['ready']:raise ValueError('; '.join(x['detail'] for x in assessment['issues'] if x['severity']=='block'))
-    if not config.get('review_accepted'):raise ValueError('Review and acknowledge data-quality findings before forecasting.')
-    horizon=int(config.get('horizon',12));level=int(config.get('confidence',95));season=int(config.get('season',12));folds=int(config.get('validation_folds',3))
-    if not 1<=horizon<=36 or level not in (80,90,95) or not 1<=season<=52 or not 3<=folds<=6:raise ValueError('Invalid horizon, interval, season or validation-window count.')
-    series,quality=core.prepare(frame,config)
-    complete_series=series.copy()
-    if config.get('window_start'):
-        start=pd.to_datetime(config['window_start'],errors='raise');series=series[series.index>=start]
-        quality['training_window_start']=str(start);quality['observations_excluded_before_start']=len(complete_series)-len(series)
-    n=len(series);seasonal=SEASONAL|({'SARIMAX'} if season>1 else set())
+def validation_plan(n, model, horizon, season, folds):
+    seasonal=SEASONAL|({'SARIMAX'} if season>1 else set())
+    if not (1 <= horizon <= 36 and 1 <= season <= 52 and 3 <= folds <= 6):
+        raise ValueError('Use a horizon of 1–36, season length of 1–52, and 3–6 rolling windows.')
     if model in seasonal and season<2:raise ValueError('Seasonal models require a season length of at least 2.')
     minimum=max(20,2*season+8) if model in seasonal else 16
     if model=='Compare all' and season>=2 and n>=2*season+8+folds+1:minimum=max(20,2*season+8)
     block=min(horizon,max(1,(n-minimum)//(folds+1)),max(1,n//10))
     first=n-(folds+1)*block;cv_end=n-block
     if first<minimum:raise ValueError(f'{model} needs at least {minimum+folds+1} periods for {folds} rolling windows and an untouched final test; found {n}.')
+    return seasonal, block, first, cv_end
+
+
+def analyze(frame,config,source):
+    model=config.get('model')
+    if model not in MODELS+['Compare all']:raise ValueError('Select a forecasting model.')
+    assessment=review(frame,config)
+    if not assessment['ready']:raise ValueError('; '.join(x['detail'] for x in assessment['issues'] if x['severity']=='block'))
+    if not config.get('review_accepted'):raise ValueError('Review and acknowledge data-quality findings before forecasting.')
+    config = {key: value for key, value in config.items()
+              if key not in {'window_start', 'upside_growth', 'downside_growth'}}
+    horizon=int(config.get('horizon',12));level=int(config.get('confidence',95));season=int(config.get('season',12));folds=int(config.get('validation_folds',3))
+    if not 1<=horizon<=36 or level not in (80,90,95) or not 1<=season<=52 or not 3<=folds<=6:raise ValueError('Invalid horizon, interval, season or validation-window count.')
+    series,quality=core.prepare(frame,config)
+    seasonal, block, first, cv_end = validation_plan(len(series), model, horizon, season, folds)
     exog=future_exog=None
     if model=='SARIMAX':exog,future_exog=driver_series(frame,config,series.index)
     names=[x for x in MODELS if x not in ('Ensemble','SARIMAX')] if model=='Compare all' else list(dict.fromkeys([model,'Naive']))
@@ -174,7 +203,7 @@ def analyze(frame,config,source):
     ranks.sort(key=lambda x:x['rmse'])
     if not ranks:raise ValueError('No candidate passed rolling validation.')
     if model in ('Ensemble','Compare all'):
-        components=[x['model'] for x in ranks[:3]]
+        components=[name for name in ('Naive', 'Holt', 'Theta') if name in evidence]
         if len(components)>=2:
             spec={'components':components,'specs':{k:specs[k] for k in components}};specs['Ensemble']=spec
             try:ranks.append(evaluate('Ensemble',spec));ranks.sort(key=lambda x:x['rmse'])
@@ -207,12 +236,7 @@ def analyze(frame,config,source):
     if not np.isfinite(np.r_[point,low,high]).all():raise ValueError('Nonfinite final forecast.')
     dates=pd.date_range(series.index[-1],periods=horizon+1,freq=core.FREQUENCIES[config['frequency']])[1:]
     forecast=pd.DataFrame({'period':dates.strftime('%Y-%m-%d'),'forecast':point,'lower':low,'upper':high})
-    upside=float(config.get('upside_growth',5));downside=float(config.get('downside_growth',-5))
-    if not -99<downside<=upside<=100:raise ValueError('Scenario annual adjustments must be ordered and between -99% and 100%.')
     elapsed=np.array([(d-series.index[-1]).days/365.2425 for d in dates])
-    forecast['upside']=point*(1+upside/100)**elapsed;forecast['downside']=point*(1+downside/100)**elapsed
-    forecast['upside_lower']=low*(1+upside/100)**elapsed;forecast['upside_upper']=high*(1+upside/100)**elapsed
-    forecast['downside_lower']=low*(1+downside/100)**elapsed;forecast['downside_upper']=high*(1+downside/100)**elapsed
     def cagr(a,b,years):return float(((b/a)**(1/years)-1)*100) if a>0 and b>0 and years>0 else None
     latest=float(series.iloc[-1]);endpoint=float(point[-1]);allow=config.get('metric_kind','level')=='level' and not any(x in config['value_column'].lower() for x in ('cagr','rate','share','index','percent','%'))
     summary={'latest_observed':latest,'forecast_endpoint':endpoint,'historical_cagr_percent':cagr(float(series.iloc[0]),latest,(series.index[-1]-series.index[0]).days/365.2425) if allow else None,'forecast_cagr_percent':cagr(latest,endpoint,float(elapsed[-1])) if allow else None,'endpoint_change_percent':(endpoint/latest-1)*100 if latest>0 else None,'rmse_improvement_vs_naive_percent':(1-final_test['rmse']/final_test['naive_rmse'])*100 if final_test['naive_rmse']>0 else None}
@@ -227,7 +251,6 @@ def analyze(frame,config,source):
             'Rolling errors also support candidate/ensemble selection and can be optimistic; the separate final test provides additional evidence.',
             'Calibration uses pooled absolute errors from rolling windows and only widens intervals. Time dependence and limited samples prevent guaranteed coverage.',
             f'Final test has only {block} observations; rolling windows have {selected["test_points"]}. Long-horizon confidence remains limited.',
-            'Scenario paths multiply the baseline by user-specified annual growth adjustments; these are assumptions, not model-estimated probabilities.',
             'Structural-break screening is descriptive and may reflect seasonality; no automatic data deletion or regime change.',
             'Intervals omit parameter selection, future driver uncertainty, data revisions and economic shocks.']
     if block<horizon:limits.append(f'Validation covers leads 1–{block}; the {horizon}-period production horizon extends beyond tested lead lengths.')
@@ -238,9 +261,8 @@ def analyze(frame,config,source):
         {'title':'What was used','detail':f'{source["filename"]}, SHA-256 recorded; {config["date_column"]} → {config["value_column"]}; {config["aggregation"]} per {config["frequency"]}. Source register is user-supplied and unverified.'},
         {'title':'What was fitted','detail':f'{winner}. Parameters: {json.dumps({k:v for k,v in info.items() if k!="coefficients"})}. ARIMA/SARIMA orders are chosen only on the earliest training window.'},
         {'title':'How it was validated','detail':f'{folds} expanding rolling windows, {block} periods each. A separate final test ({final_test["test_start"][:10]} to {final_test["test_end"][:10]}) has RMSE {final_test["rmse"]:.4g}; naive RMSE {final_test["naive_rmse"]:.4g}.'},
-        {'title':'How intervals were checked','detail':f'{method} Calibration {"enabled" if calibrate else "disabled"}; pooled validation absolute-error radius {radius:.4g}. Final-test coverage: nominal {final_test["nominal_coverage"]:.1f}%, displayed {final_test["coverage"]:.1f}% over {block} observations.'},
-        {'title':'Scenario assumptions','detail':f'Upside adds {upside}% annual growth relative to baseline; downside adds {downside}%. Shifts are conditional planning assumptions.'}]
-    report={'title':'Alphacentauric Business Intelligence','created_at':core.datetime.now(core.timezone.utc).isoformat(),'source':evidence_source,'configuration':config,'data_quality':quality,'quality_review':assessment,'model':winner,'model_parameters':info,'validation':selected,'final_test':final_test,'horizon_metrics':horizon_metrics,'calibration':{'enabled':calibrate,'radius':radius,'validation_points':len(errors),'method':'Pooled absolute validation errors; finite-sample quantile; widen-only; no independence guarantee'},'break_screen':break_scan(complete_series),'leaderboard':ranks,'skipped_models':skipped,'summary':summary,'interval_method':method,'explanation':explanation,'limitations':limits,'diagnostics':{'interpretation':'Chronological error and coverage tests are prioritized. Descriptive break screening does not establish structural change.'},'versions':{'python':__import__('sys').version.split()[0],'pandas':pd.__version__,'numpy':np.__version__,'statsmodels':core.statsmodels.__version__,'scipy':core.scipy.__version__},'documentation':['https://www.statsmodels.org/stable/tsa.html']}
+        {'title':'How intervals were checked','detail':f'{method} Calibration {"enabled" if calibrate else "disabled"}; pooled validation absolute-error radius {radius:.4g}. Final-test coverage: nominal {final_test["nominal_coverage"]:.1f}%, displayed {final_test["coverage"]:.1f}% over {block} observations.'}]
+    report={'title':'Alphacentauric Business Intelligence','created_at':core.datetime.now(core.timezone.utc).isoformat(),'source':evidence_source,'configuration':config,'data_quality':quality,'quality_review':assessment,'model':winner,'model_parameters':info,'validation':selected,'final_test':final_test,'horizon_metrics':horizon_metrics,'calibration':{'enabled':calibrate,'radius':radius,'validation_points':len(errors),'method':'Pooled absolute validation errors; finite-sample quantile; widen-only; no independence guarantee'},'break_screen':break_scan(series),'leaderboard':ranks,'skipped_models':skipped,'summary':summary,'interval_method':method,'explanation':explanation,'limitations':limits,'diagnostics':{'interpretation':'Chronological error and coverage tests are prioritized. Descriptive break screening does not establish structural change.'},'versions':{'python':__import__('sys').version.split()[0],'pandas':pd.__version__,'numpy':np.__version__,'statsmodels':core.statsmodels.__version__,'scipy':core.scipy.__version__},'documentation':['https://www.statsmodels.org/stable/tsa.html']}
     report['answer']=f'{winner} forecasts {config["value_column"]} at {endpoint:,.4g} {config.get("unit","")} by {dates[-1].strftime("%Y-%m-%d")}. Displayed {level}% nominal interval: {low[-1]:,.4g}–{high[-1]:,.4g}. Untouched final-test RMSE: {final_test["rmse"]:.4g}.'
     report['analyst_notes']=str(config.get('analyst_notes',''))[:10000]
     history=pd.DataFrame({'period':series.index.strftime('%Y-%m-%d'),'observed':series.values})

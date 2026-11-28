@@ -157,7 +157,7 @@ def prepare(frame, config):
     if series.isna().any():
         raise ValueError('Cannot fill leading missing periods.')
     if len(series) < 20:
-        raise ValueError(f'Only {len(series)} regular observations. At least 20 are required for training and historical validation; a standalone CAGR is not a time series.')
+        raise ValueError(f'Only {len(series)} regular observations. At least 20 are required for training and historical validation.')
     if len(series) > 1000 and config.get('model') in ('SARIMA', 'Compare all'):
         raise ValueError('SARIMA comparison supports up to 1,000 periods. Aggregate to a coarser frequency.')
     if aggregation == 'sum' and any(word in value.lower() for word in ('cagr', 'rate', 'share', 'percent', '%', 'index')):

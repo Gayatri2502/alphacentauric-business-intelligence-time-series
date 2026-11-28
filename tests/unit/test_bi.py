@@ -37,7 +37,7 @@ class ForecastTests(unittest.TestCase):
         r=analyze(frame,dict(self.config,value_column='CAGR',aggregation='mean',metric_kind='rate',model='Naive'),{'filename':'rate.csv'})[0]
         self.assertIsNone(r['summary']['historical_cagr_percent'])
     def test_cagr_single_observation_rejected(self):
-        with self.assertRaisesRegex(ValueError,'standalone CAGR'):prepare(self.frame.head(1),self.config)
+        with self.assertRaisesRegex(ValueError,'At least 20 are required'):prepare(self.frame.head(1),self.config)
     def test_wide_excel_years(self):
         buf=io.BytesIO()
         # Input fixture only: this test does not author a user-facing workbook.
