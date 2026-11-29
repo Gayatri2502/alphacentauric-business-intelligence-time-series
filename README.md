@@ -1,83 +1,60 @@
-# Alphacentauric Business Intelligence
+# SolarIQ Intelligence Using Time Series Forecasting Models
 
-Time-series forecasting with market-data review, backtesting, interactive charts, and evidence exports.
+**Forecast. Monitor. Optimize. Protect.**
 
-**Hosted application:** https://alphacentauric-bi.vercel.app
+SolarIQ is a workbook-backed dashboard for solar plant operations and planning. The objective is to turn generation forecasts, inverter telemetry, grid flows, and tariff assumptions into practical decisions about production, maintenance, revenue, and battery dispatch.
 
-Forecasts are estimates, not guarantees. The hosted app processes uploads for analysis and saves projects and reports in the current browser profile. Browser data is not synchronized across devices.
+## What the dashboard does
+
+- **Operations and Decision Center** show plant KPIs and link ten operational questions to their underlying charts, schedules, and evidence.
+- **Generation and demand** show historical and projected energy, forecast intervals, model comparisons, and day-level validation. Generation includes a 24-hour replay baseline, 7-, 30-, and 90-day projections, and a saved six-month outlook.
+- **Inverter intelligence** compares observed output with weather-conditioned expected output and shows peer energy, fault events, anomaly scores, downtime, and fitted performance trends.
+- **Grid, storage, and revenue** show solar-to-demand balance, observed grid exchange, next-day advisory dispatch, curtailment, and tariff scenarios.
+- **Plant, data, models, and alerts** expose the plant configuration, workbook coverage, holdout metrics, and recent fault records. Chart points can be inspected by pointer, touch, or keyboard.
+
+## Models and methods
+
+| Task | Methods used |
+|---|---|
+| Daily solar generation | Seasonal Naive, weekday-driven SARIMAX, lag-based XGBoost, Holt-Winters, and ETS-style exponential smoothing |
+| Daily demand | Seasonal Naive, weekday-driven SARIMAX, and lag-based XGBoost |
+| Saved six-month outlook | ARIMA for generation and Holt-Winters for demand |
+| Inverter expected output | Random Forest and XGBoost regression using irradiance and module temperature |
+| Inverter exceptions and trends | Isolation Forest for anomaly scores and Huber robust regression for the daily performance trend |
+| Inverter failure labels | XGBoost classifier gated on adequate independent positive days. The attached workbook does not meet that gate. |
+| Revenue and battery planning | Interval energy and tariff accounting, plus mixed-integer linear programming for advisory battery dispatch |
+
+The daily model comparison uses separate 19-day interval calibration and chronological holdout blocks. The six-month outlook uses 198 historical days and a 19-day holdout. This evaluation does not establish six-month operational accuracy. Weather-driven forecasts need archived weather forecasts available at their issue time.
+
+## Workbook
+
+[Download the Final Solar workbook](public/downloads/final-solar-workbook.xlsx). It contains 228,096 telemetry rows across generation, demand, inverter, weather, irradiance, grid, tariff, and battery sheets for the Pune plant profile. The workbook's **Data notes** document how its inputs were generated and their intended use.
 
 ## Run locally
 
-Python 3.12 is required. No API keys are needed.
+Serve the prebuilt static dashboard and workbook with Python.
+
+```sh
+python3 -m http.server 8000 --directory public
+```
+
+Open [SolarIQ on localhost](http://localhost:8000).
+
+## Rebuild from source
+
+Training runs offline. Vercel serves the built dashboard and workbook from `public/`.
 
 ```sh
 python3.12 -m venv .venv
 source .venv/bin/activate
-python -m pip install -r requirements/dev.txt
-python -m uvicorn app:app --host 127.0.0.1 --port 8015
+python -m pip install -r requirements.txt
+python scripts/data.py
+python scripts/train.py
+python scripts/build.py
 ```
 
-Open [http://127.0.0.1:8015](http://127.0.0.1:8015). On Windows, create the environment with `py -3.12 -m venv .venv` and activate it with `.venv\Scripts\Activate.ps1`.
+`data/six-month-baseline.json` is the saved long-horizon evidence used by the dashboard. Rebuilding the daily model comparisons does not refit that snapshot. See `src/` for the frontend source, `scripts/` for data preparation and dispatch, and `data/module-data.json` for the inputs embedded in the built dashboard.
 
-The persistent local dashboard is also available with `python run.py` at [http://127.0.0.1:8000](http://127.0.0.1:8000). It stores local projects and reports under `var/`.
+## Deployment
 
-To run with Docker, use `docker compose -f deploy/compose.yaml up --build`; Docker must be running.
-
-## Use the application
-
-1. Upload a CSV/XLS/XLSX file with dates down a column and numeric observations.
-2. Select the time and value fields, frequency, aggregation, and market filters.
-3. Review the suggested model, then choose an algorithm family, model, and horizon.
-4. Review data quality, resolve blocking issues, and acknowledge the findings.
-5. Run the forecast and inspect validation results, uncertainty, and limitations.
-6. Open Projects & reports to see generated reports and download available formats.
-
-The hosted upload limit is 3 MiB; local mode supports up to 10 MiB. Seasonal models require sufficient history. SARIMAX also needs a numeric historical driver and future driver values.
-
-## Sample data and license
-
-The included retail sample derives from the [Superstore Sales Dataset](https://www.kaggle.com/datasets/rohitsahoo/sales-forecasting), whose source metadata identifies GPL-2.0. It contains historical 2015–2018 observations and is for demonstration, not current market estimates. The derived monthly data excludes customer identifiers and detailed transactions. The accompanying [DATA-LICENSE.txt](DATA-LICENSE.txt) contains the dataset license.
-
-## Development
-
-Install development dependencies and run the Python tests:
-
-```sh
-python -m pip install -r requirements/dev.txt
-python -m unittest discover -s tests -p 'test*.py'
-```
-
-Run browser tests from `tests/e2e/` after installing Playwright Chromium:
-
-```sh
-cd tests/e2e
-npm ci
-npx playwright install chromium
-npm run test:e2e
-```
-
-## Repository layout
-
-- `src/` — Python package, forecasting engine, applications, browser assets, and bundled sample data.
-- `api/` and `app.py` — hosted API entry point.
-- `run.py` — persistent local application entry point.
-- `tests/unit/` — forecasting, export, and hardening tests.
-- `tests/integration/` — hosted API and account tests.
-- `tests/e2e/` — browser workflow, Playwright config, and its Node dependencies.
-- `examples/` — test fixture data.
-- `tools/data/` — external data import and sample-data preparation utilities.
-- `tools/operations/` — backup, report smoke-test, and release-verification utilities.
-- `deploy/` — Dockerfile and Compose configuration.
-- `requirements/` and `requirements.txt` — grouped development/runtime pins; the root requirements file remains the Vercel/Docker dependency entry point.
-- `var/` — local runtime storage; generated reports and projects are not source files.
-
-### Why the root files remain
-
-- `pyproject.toml` defines the Python project, supported Python version, dependencies, package data, and the `alphacentauric-bi` command.
-- `requirements.txt` is the runtime dependency entry point detected by deployment/container tooling. Development-only pins and the lock constraints live in `requirements/`.
-- `app.py`, `api/index.py`, and `vercel.json` are the hosted platform’s root entry point, API route, and deployment configuration. Vercel expects these paths unless its project root and routing are reconfigured.
-- `deploy/Dockerfile` builds the container; `deploy/compose.yaml` runs it with persistent storage. Compose is optional if you run the Python app directly.
-- `.github/workflows/` runs tests and release checks; `MANIFEST.sha256` lets `tools/operations/verify_release.py` detect missing or modified release files.
-- `DATA-LICENSE.txt` carries the license for the bundled Kaggle-derived data. Keep it when redistributing that data.
-- `examples/market_sample.csv` is a test fixture used by automated tests.
-- `var/charts/`, `var/projects/`, and `var/reports/` are local runtime storage locations. Do not delete their contents to clean source code; they may contain user projects and reports.
+The Vercel project is **SolarIQ** (slug `solariq`). The deployment uses `public/` as its output directory and needs no server runtime or credentials. The hosted views replay the attached workbook and display previously computed forecasts and advisory schedules.
